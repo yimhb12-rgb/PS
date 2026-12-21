@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>하트 슈터</title>
+<meta name="claude:search" content="A camera game where you aim a crosshair at a friend's face and shoot hearts at them. Hold the fire button to charge a bigger heart; every hit fills a pink love-energy bar until it reaches 100 percent. Dark camera viewfinder look with hot pink hearts, face lock-on brackets and heart particle bursts. Also called a heart gun, love shooter or AR heart blaster.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--pink:#ff3d7f;--hot:#ff8fb5;--ink:#fff;--bg:#1a0a14}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow:hidden;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:3px}
+.j{font-family:Jua,system-ui,sans-serif;font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#stage{position:fixed;inset:0;overflow:hidden;background:radial-gradient(120% 80% at 50% 30%,#3a1530,#1a0a14)}
+video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+video.mirror{transform:scaleX(-1)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+#hud{position:absolute;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 12px) 16px 0;display:grid;gap:8px;pointer-events:none;background:linear-gradient(rgba(0,0,0,.45),transparent);padding-bottom:24px}
+.row{display:flex;align-items:center;gap:10px}
+.title{font-size:22px;letter-spacing:.5px}
+#combo{margin-left:auto;font-size:20px;color:var(--hot);opacity:0;transition:opacity .2s,transform .2s}
+#combo.on{opacity:1}
+.bar{height:24px;border-radius:14px;background:rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.85);overflow:hidden;position:relative}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#ffb3cd,#ff3d7f 60%,#ff1f5a);box-shadow:0 0 16px #ff3d7f;transition:width .4s cubic-bezier(.2,.9,.3,1.25)}
+#pct{position:absolute;inset:0;display:grid;place-items:center;font-size:15px;text-shadow:0 1px 3px #000}
+#bottom{position:absolute;left:0;right:0;bottom:0;padding:24px 24px calc(env(safe-area-inset-bottom) + 20px);display:flex;align-items:center;justify-content:space-between;background:linear-gradient(transparent,rgba(0,0,0,.45))}
+.side{width:56px;height:56px;border-radius:50%;border:0;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:grid;place-items:center}
+.side[hidden]{visibility:hidden;display:grid}
+.side svg{width:26px;height:26px}
+#fire{--c:0;width:100px;height:100px;border-radius:50%;border:0;padding:6px;background:conic-gradient(#fff calc(var(--c) * 1turn),rgba(255,255,255,.28) 0);touch-action:none}
+#fire span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:var(--pink);box-shadow:inset 0 -6px 0 rgba(0,0,0,.18),0 0 calc(var(--c) * 40px) #ff3d7f;transition:transform .1s}
+#fire.down span{transform:scale(.93)}
+#fire svg{width:44px;height:44px}
+#note{position:absolute;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 140px);text-align:center;font-size:14px;color:#fff;text-shadow:0 1px 3px #000;pointer-events:none}
+.ov{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:rgba(26,10,20,.86);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);text-align:center}
+.ov[hidden]{display:none}
+.card{max-width:380px;width:100%;display:grid;gap:14px;justify-items:center}
+.big{font-size:46px;line-height:1.05;margin:0}
+.card p{margin:0;opacity:.85}
+.beat{width:150px;height:150px;animation:beat 1s infinite;filter:drop-shadow(0 0 24px #ff3d7f)}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.12)}30%{transform:scale(.98)}45%{transform:scale(1.06)}}
+.cta{min-height:54px;padding:0 36px;border-radius:28px;border:0;background:var(--pink);font-size:21px;box-shadow:0 6px 0 #b8104a}
+.cta:active{transform:translateY(3px);box-shadow:0 3px 0 #b8104a}
+.how{display:grid;gap:6px;text-align:left;font-size:15px;background:rgba(255,255,255,.07);border-radius:14px;padding:12px 16px;width:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.stats div{background:rgba(255,255,255,.08);border-radius:12px;padding:10px 4px}
+.stats b{display:block;font-size:26px;font-weight:400}
+.stats small{font-size:13px;opacity:.75}
+</style>
+<div id="stage">
+  <video id="cam" playsinline muted autoplay></video>
+  <canvas id="fx"></canvas>
+
+  <div id="hud">
+    <div class="row"><span class="title j">하트 슈터</span><span id="combo" class="j">콤보 x2</span></div>
+    <div class="bar"><div id="fill"></div><div id="pct" class="j">러브 에너지 0%</div></div>
+  </div>
+
+  <div id="note"></div>
+
+  <div id="bottom">
+    <button class="side" id="flip" aria-label="카메라 전환"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-3l-2-3H9L7 7H4a1 1 0 0 0-1 1v11a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1V8a1 1 0 0 0-1-1z"/><path d="M9 13a3 3 0 0 1 5-2.2M15 13a3 3 0 0 1-5 2.2"/><path d="M14 9v2h-2M10 17v-2h2"/></svg></button>
+    <button id="fire" aria-label="하트 발사 (길게 누르면 충전)"><span><svg viewBox="-0.6 -0.6 1.2 1.2"><path fill="#fff" d="M0-.25C-.1-.5-.5-.5-.5-.15-.5.15-.2.3 0 .5.2.3.5.15.5-.15.5-.5.1-.5 0-.25Z"/></svg></span></button>
+    <button class="side" id="reset" aria-label="에너지 초기화"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>
+  </div>
+
+  <div class="ov" id="start">
+    <div class="card">
+      <svg class="beat" viewBox="-0.6 -0.6 1.2 1.2"><path fill="#ff3d7f" d="M0-.25C-.1-.5-.5-.5-.5-.15-.5.15-.2.3 0 .5.2.3.5.15.5-.15.5-.5.1-.5 0-.25Z"/><path fill="#fff" opacity=".35" d="M-.32-.3c.08-.08.2-.08.24 0-.12 0-.2.06-.26.16z"/></svg>
+      <h1 class="big j">하트 슈터</h1>
+      <p>상대방을 조준하고 하트를 쏴서<br>러브 에너지를 100% 채우세요</p>
+      <div class="how">
+        <span>① 조준선 안에 상대 얼굴을 맞춰요 (LOCK ON)</span>
+        <span>② 하트 버튼을 탭하면 발사, 길게 누르면 큰 하트</span>
+        <span>③ 연속으로 맞히면 콤보 보너스</span>
+      </div>
+      <button class="cta j" id="go">카메라 켜고 시작</button>
+    </div>
+  </div>
+
+  <div class="ov" id="done" hidden>
+    <div class="card">
+      <svg class="beat" viewBox="-0.6 -0.6 1.2 1.2"><path fill="#ff3d7f" d="M0-.25C-.1-.5-.5-.5-.5-.15-.5.15-.2.3 0 .5.2.3.5.15.5-.15.5-.5.1-.5 0-.25Z"/></svg>
+      <h2 class="big j">에너지 100%<br>충전 완료!</h2>
+      <div class="stats" id="stats"></div>
+      <button class="cta j" id="again">다시 충전하기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const video=$('cam'),cv=$('fx'),ctx=cv.getContext('2d');
+const MP='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODEL='https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+let W=0,H=0;
+function resize(){const d=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*d;cv.height=H*d;ctx.setTransform(d,0,0,d,0,0)}
+addEventListener('resize',resize);resize();
+const CY=()=>H*0.45;
+
+const S={energy:0,shots:0,hits:0,combo:0,lastHit:0,t0:0,done:false};
+let mode='idle',facing='environment',stream=null,detector=null,faces=[],lastDet=0;
+let shots=[],parts=[],texts=[],flash=0,lockPulse=0;
+let charging=false,chargeStart=0,charge=0;
+const demo={x:0,y:0,r:70,t:0,happy:0};
+const bokeh=Array.from({length:14},()=>({x:Math.random(),y:Math.random(),r:20+Math.random()*60,s:.02+Math.random()*.05,h:Math.random()<.5?330:280}));
+
+/* sound */
+let ac=null;
+function tone(f1,f2,dur,type,vol,delay){if(!ac)return;const t=ac.currentTime+(delay||0),o=ac.createOscillator(),g=ac.createGain();o.type=type||'sine';o.frequency.setValueAtTime(f1,t);o.frequency.exponentialRampToValueAtTime(f2,t+dur);g.gain.setValueAtTime(vol||.15,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur+.02)}
+const sfx={
+  shot:c=>tone(320,900+700*c,.18,'triangle',.12),
+  hit:()=>{tone(880,1320,.12,'sine',.18);tone(1320,1760,.18,'sine',.14,.08)},
+  miss:()=>tone(300,150,.22,'sawtooth',.05),
+  full:()=>[523,659,784,1047,1319].forEach((f,i)=>tone(f,f*1.01,.35,'sine',.16,i*.11))
+};
+const buzz=p=>{try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}};
+
+/* drawing helpers */
+function heartPath(x,y,s,rot){ctx.save();ctx.translate(x,y);ctx.rotate(rot||0);ctx.scale(s,s);ctx.beginPath();ctx.moveTo(0,-.25);ctx.bezierCurveTo(-.1,-.5,-.5,-.5,-.5,-.15);ctx.bezierCurveTo(-.5,.15,-.2,.3,0,.5);ctx.bezierCurveTo(.2,.3,.5,.15,.5,-.15);ctx.bezierCurveTo(.5,-.5,.1,-.5,0,-.25);ctx.closePath();ctx.restore()}
+function heart(x,y,s,color,rot,alpha){ctx.globalAlpha=alpha==null?1:alpha;heartPath(x,y,s,rot);ctx.fillStyle=color;ctx.fill();ctx.globalAlpha=1}
+
+function note(t){$('note').textContent=t}
+function updateHud(){
+  $('fill').style.width=S.energy+'%';
+  $('pct').textContent='러브 에너지 '+Math.round(S.energy)+'%';
+  const c=$('combo');c.textContent='콤보 x'+S.combo;c.classList.toggle('on',S.combo>=2);
+}
+
+/* camera + face detection */
+async function startCam(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('unsupported');
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+  stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:facing},width:{ideal:1280},height:{ideal:720}},audio:false});
+  video.srcObject=stream;
+  try{await video.play()}catch(e){}
+  video.classList.toggle('mirror',facing==='user');
+  faces=[];
+}
+async function loadDetector(){
+  note('얼굴 인식 준비 중…');
+  try{
+    const v=await import(MP+'/vision_bundle.mjs');
+    const fs=await v.FilesetResolver.forVisionTasks(MP+'/wasm');
+    const make=delegate=>v.FaceDetector.createFromOptions(fs,{baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',minDetectionConfidence:.5});
+    try{detector=await make('GPU')}catch(e){detector=await make('CPU')}
+    note('얼굴 인식 ON · 얼굴을 조준선에 맞추면 LOCK ON');
+  }catch(e){
+    detector=null;
+    note('조준선 한가운데에 상대를 두고 쏘세요');
+  }
+}
+function detect(now){
+  if(!detector||video.readyState<2||now-lastDet<80)return;
+  lastDet=now;
+  try{
+    const r=detector.detectForVideo(video,now);
+    const vw=video.videoWidth,vh=video.videoHeight;if(!vw)return;
+    const sc=Math.max(W/vw,H/vh),ox=(W-vw*sc)/2,oy=(H-vh*sc)/2,m=facing==='user';
+    const next=r.detections.map(d=>{const b=d.boundingBox;let x=ox+b.originX*sc;const y=oy+b.originY*sc,w=b.width*sc,h=b.height*sc;if(m)x=W-x-w;return{x,y,w,h}});
+    faces=next.map(f=>{const p=faces.find(o=>Math.hypot(o.x-f.x,o.y-f.y)<f.w*.6);if(!p)return f;const k=.55;return{x:p.x+(f.x-p.x)*k,y:p.y+(f.y-p.y)*k,w:p.w+(f.w-p.w)*k,h:p.h+(f.h-p.h)*k}});
+  }catch(e){}
+}
+
+function getTarget(){
+  const cx=W/2,cy=CY();
+  if(mode==='demo'){return Math.hypot(demo.x-cx,demo.y-cy)<demo.r*.95?{x:demo.x,y:demo.y,demo:true}:null}
+  if(detector){
+    for(const f of faces){const p=f.w*.18;if(cx>f.x-p&&cx<f.x+f.w+p&&cy>f.y-p&&cy<f.y+f.h+p)return{x:f.x+f.w/2,y:f.y+f.h/2,box:f}}
+    return null;
+  }
+  return{x:cx,y:cy};
+}
+
+/* game actions */
+function fire(c){
+  if(mode==='idle'||S.done)return;
+  S.shots++;
+  shots.push({t:0,c,sx:W/2,sy:H-120,s:36+50*c,spin:(Math.random()-.5)*.6});
+  sfx.shot(c);buzz(12);
+}
+function burst(x,y,n,big){
+  for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,sp=(big?260:140)+Math.random()*260;
+    parts.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-120,life:1,s:10+Math.random()*(big?26:16),rot:Math.random()*6,vr:(Math.random()-.5)*6,c:['#ff3d7f','#ff8fb5','#ffffff','#ff1f5a','#ffc2d6'][i%5]})}
+}
+function floatText(x,y,t,color,size){texts.push({x,y,t,color,size:size||30,life:1})}
+function resolve(sh){
+  const tg=getTarget(),cx=W/2,cy=CY();
+  if(tg){
+    const now=performance.now();
+    S.combo=now-S.lastHit<2200?S.combo+1:1;S.lastHit=now;S.hits++;
+    const gain=Math.round((4+14*sh.c)*(1+.15*Math.min(S.combo-1,6)));
+    S.energy=Math.min(100,S.energy+gain);
+    burst(tg.x,tg.y,10+Math.round(16*sh.c));
+    floatText(tg.x,tg.y-50,'+'+gain+'%','#fff',28+sh.c*14);
+    if(S.combo>=3)floatText(tg.x,tg.y-90,S.combo+' COMBO','#ff8fb5',22);
+    if(tg.demo)demo.happy=1;
+    flash=1;sfx.hit();buzz([20,30,20]);
+    if(S.energy>=100&&!S.done){S.done=true;setTimeout(full,500)}
+  }else{
+    S.combo=0;
+    floatText(cx,cy-40,'MISS','#ffc2d6',24);
+    burst(cx,cy,5);
+    sfx.miss();
+  }
+  updateHud();
+}
+function full(){
+  sfx.full();buzz([60,40,60,40,120]);
+  for(let i=0;i<5;i++)setTimeout(()=>burst(W*(.2+Math.random()*.6),H*(.25+Math.random()*.4),26,true),i*140);
+  const secs=Math.max(1,Math.round((performance.now()-S.t0)/1000));
+  const acc=S.shots?Math.round(S.hits/S.shots*100):0;
+  $('stats').innerHTML=[[S.hits+'/'+S.shots,'명중'],[acc+'%','정확도'],[secs+'초','충전 시간']].map(([b,s])=>'<div><b class="j">'+b+'</b><small>'+s+'</small></div>').join('');
+  setTimeout(()=>{$('done').hidden=false},700);
+}
+function reset(){
+  Object.assign(S,{energy:0,shots:0,hits:0,combo:0,lastHit:0,t0:performance.now(),done:false});
+  shots=[];$('done').hidden=true;updateHud();
+}
+
+/* render */
+function drawDemo(dt){
+  const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#2b0f2a');g.addColorStop(1,'#120711');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+  for(const b of bokeh){b.y-=b.s*dt;if(b.y<-.1)b.y=1.1;ctx.fillStyle='hsla('+b.h+',90%,70%,.12)';ctx.beginPath();ctx.arc(b.x*W,b.y*H,b.r,0,7);ctx.fill()}
+  demo.t+=dt;const t=demo.t;
+  demo.r=Math.max(46,Math.min(90,Math.min(W,H)*.11));
+  demo.x=W/2+Math.sin(t*.7)*W*.3+Math.sin(t*2.1)*14;
+  demo.y=CY()+Math.sin(t*1.13)*H*.13;
+  demo.happy=Math.max(0,demo.happy-dt*1.2);
+  const {x,y,r}=demo,h=demo.happy;
+  ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(x,y+r*1.15,r*.8,r*.18,0,0,7);ctx.fill();
+  ctx.fillStyle='#ffd7c4';ctx.beginPath();ctx.arc(x-r*.7,y-r*.75,r*.32,0,7);ctx.arc(x+r*.7,y-r*.75,r*.32,0,7);ctx.fill();
+  ctx.fillStyle='#ffb3a0';ctx.beginPath();ctx.arc(x-r*.7,y-r*.75,r*.17,0,7);ctx.arc(x+r*.7,y-r*.75,r*.17,0,7);ctx.fill();
+  ctx.fillStyle='#ffd7c4';ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fill();
+  ctx.fillStyle='rgba(255,90,130,'+(.35+h*.5)+')';ctx.beginPath();ctx.ellipse(x-r*.55,y+r*.2,r*.18,r*.11,0,0,7);ctx.ellipse(x+r*.55,y+r*.2,r*.18,r*.11,0,0,7);ctx.fill();
+  if(h>0){heart(x-r*.35,y-r*.1,r*.42,'#ff3d7f');heart(x+r*.35,y-r*.1,r*.42,'#ff3d7f')}
+  else{ctx.fillStyle='#3a1a1a';ctx.beginPath();ctx.arc(x-r*.35,y-r*.1,r*.1,0,7);ctx.arc(x+r*.35,y-r*.1,r*.1,0,7);ctx.fill()}
+  ctx.strokeStyle='#3a1a1a';ctx.lineWidth=Math.max(2,r*.06);ctx.lineCap='round';ctx.beginPath();ctx.arc(x,y+r*.18,r*(.14+h*.08),.15*Math.PI,.85*Math.PI);ctx.stroke();
+}
+function brackets(f,on){
+  const l=Math.min(f.w,f.h)*.25;ctx.strokeStyle=on?'#ff3d7f':'rgba(255,255,255,.85)';ctx.lineWidth=on?5:3;ctx.lineCap='round';
+  const c=[[f.x,f.y,1,1],[f.x+f.w,f.y,-1,1],[f.x,f.y+f.h,1,-1],[f.x+f.w,f.y+f.h,-1,-1]];
+  for(const [x,y,sx,sy] of c){ctx.beginPath();ctx.moveTo(x+l*sx,y);ctx.lineTo(x,y);ctx.lineTo(x,y+l*sy);ctx.stroke()}
+}
+function drawCrosshair(locked,dt){
+  const x=W/2,y=CY();
+  lockPulse=locked?lockPulse+dt*6:0;
+  const r=36+(locked?Math.sin(lockPulse)*4:0),col=locked?'#ff3d7f':'rgba(255,255,255,.9)';
+  ctx.save();ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=6;
+  ctx.strokeStyle=col;ctx.lineWidth=3;ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.stroke();
+  ctx.lineWidth=3;ctx.beginPath();
+  for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){ctx.moveTo(x+dx*(r-8),y+dy*(r-8));ctx.lineTo(x+dx*(r+14),y+dy*(r+14))}
+  ctx.stroke();
+  heart(x,y+1,locked?16:10,col);
+  if(charging){ctx.strokeStyle='#fff';ctx.lineWidth=5;ctx.beginPath();ctx.arc(x,y,r+22,-Math.PI/2,-Math.PI/2+charge*Math.PI*2);ctx.stroke()}
+  if(locked){ctx.fillStyle='#ff3d7f';ctx.font='20px Jua, system-ui, sans-serif';ctx.textAlign='center';ctx.fillText('LOCK ON',x,y+r+38)}
+  ctx.restore();
+}
+let last=performance.now();
+function loop(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  ctx.clearRect(0,0,W,H);
+  if(mode==='demo')drawDemo(dt);
+  if(mode==='cam')detect(now);
+  if(charging){charge=Math.min(1,(now-chargeStart)/900);$('fire').style.setProperty('--c',charge)}
+  const tg=mode==='idle'?null:getTarget();
+  const locked=!!(tg&&(tg.box||tg.demo));
+  if(mode==='cam')for(const f of faces)brackets(f,tg&&tg.box===f);
+  if(mode!=='idle')drawCrosshair(locked,dt);
+
+  for(const sh of shots){
+    sh.t+=dt/.36;const t=Math.min(1,sh.t),e=1-(1-t)*(1-t);
+    const tx=W/2,ty=CY();
+    const x=sh.sx+(tx-sh.sx)*e,y=sh.sy+(ty-sh.sy)*e-Math.sin(t*Math.PI)*40;
+    const s=sh.s*(1-.55*e);
+    heart(x,y,s*1.3,'rgba(255,61,127,.25)',sh.spin*t);
+    heart(x,y,s,'#ff3d7f',sh.spin*t);
+    heart(x-s*.15,y-s*.12,s*.25,'rgba(255,255,255,.55)',sh.spin*t);
+    if(sh.t>=1&&!sh.hit){sh.hit=true;resolve(sh)}
+  }
+  shots=shots.filter(s=>!s.hit);
+
+  for(const p of parts){p.vy+=420*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=.98;p.rot+=p.vr*dt;p.life-=dt*.9;heart(p.x,p.y,p.s,p.c,p.rot,Math.max(0,p.life))}
+  parts=parts.filter(p=>p.life>0);
+
+  ctx.textAlign='center';
+  for(const t of texts){t.y-=60*dt;t.life-=dt*1.1;ctx.globalAlpha=Math.max(0,t.life);ctx.font=t.size+'px Jua, system-ui, sans-serif';ctx.lineWidth=4;ctx.strokeStyle='rgba(0,0,0,.45)';ctx.strokeText(t.t,t.x,t.y);ctx.fillStyle=t.color;ctx.fillText(t.t,t.x,t.y)}
+  ctx.globalAlpha=1;texts=texts.filter(t=>t.life>0);
+
+  if(flash>0){flash=Math.max(0,flash-dt*3);const g=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*.3,W/2,H/2,Math.max(W,H)*.75);g.addColorStop(0,'rgba(255,61,127,0)');g.addColorStop(1,'rgba(255,61,127,'+(.45*flash)+')');ctx.fillStyle=g;ctx.fillRect(0,0,W,H)}
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* input */
+const fb=$('fire');
+fb.addEventListener('pointerdown',e=>{e.preventDefault();if(mode==='idle'||S.done)return;charging=true;chargeStart=performance.now();charge=0;fb.classList.add('down');try{fb.setPointerCapture(e.pointerId)}catch(_){}});
+const release=()=>{if(!charging)return;charging=false;fb.classList.remove('down');fire(charge);charge=0;fb.style.setProperty('--c',0)};
+fb.addEventListener('pointerup',release);
+fb.addEventListener('pointercancel',release);
+fb.addEventListener('contextmenu',e=>e.preventDefault());
+cv.addEventListener('pointerdown',()=>fire(.15));
+addEventListener('keydown',e=>{if((e.code==='Space'||e.code==='Enter')&&!e.repeat&&mode!=='idle'){e.preventDefault();fire(.3)}});
+
+$('flip').addEventListener('click',async()=>{if(mode!=='cam')return;facing=facing==='user'?'environment':'user';try{await startCam()}catch(e){note('카메라를 전환하지 못했어요')}});
+$('reset').addEventListener('click',reset);
+$('again').addEventListener('click',reset);
+
+$('go').addEventListener('click',async()=>{
+  try{ac=new (window.AudioContext||window.webkitAudioContext)();ac.resume&&ac.resume()}catch(e){ac=null}
+  $('go').disabled=true;$('go').textContent='카메라 연결 중…';
+  try{
+    await startCam();
+    mode='cam';
+    loadDetector();
+  }catch(e){
+    mode='demo';
+    $('flip').hidden=true;
+    note(e&&e.name==='NotAllowedError'&&window.top===window?'카메라 권한이 꺼져 있어 데모 모드예요 · 움직이는 캐릭터를 조준하세요':'이 화면에서는 카메라를 쓸 수 없어 데모 모드예요 · 움직이는 캐릭터를 조준하세요');
+  }
+  S.t0=performance.now();
+  $('start').hidden=true;
+});
+
+/* keep score across page reloads */
+const hot=window.claude&&window.claude.hot;
+if(hot){hot.snapshot&&hot.snapshot(()=>({energy:S.energy,shots:S.shots,hits:S.hits}));
+  hot.ready&&hot.ready(d=>{if(d&&typeof d.energy==='number'){S.energy=Math.min(99,d.energy);S.shots=d.shots|0;S.hits=d.hits|0;updateHud()}})}
+updateHud();
+}
+</script>
+</body>
+</html>
